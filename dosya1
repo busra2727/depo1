@@ -1,0 +1,108 @@
+$Title Hemsire Cizelgeleme 0-1 Hedef Programlama Modeli
+
+* --- 1. KÜMELER (SETS) ---
+SETS
+    i   Gunler (28 gun)       /1*28/
+    j   Hemsireler (15 kisi)  /1*15/
+    k   Vardiyalar            /1*3/
+* 1: Sabah (08-16), 2: Aksam (16-24), 3: Gece (24-08)
+;
+
+* --- 2. PARAMETRELER (DATA) ---
+PARAMETERS
+    GerekliPersonel(i,k)  i. gun k. vardiyada gereken min personel
+    Izinli(i,j)           i. gun j. hemsire izinli mi (1:Evet 0:Hayir)
+;
+
+* Varsayılan değerler (Makalede tablo olmadığı için örnek atandı)
+* Genelde her vardiya için en az 2 veya 3 hemşire istenir.
+GerekliPersonel(i,k) = 2; 
+
+* İzinler varsayılan olarak 0 (hepsi müsait).
+Izinli(i,j) = 0;
+
+* --- 3. DEĞİŞKENLER (VARIABLES) ---
+VARIABLES
+    Z          Amaç Fonksiyonu Değeri (Minimize Toplam Sapma)
+;
+
+BINARY VARIABLES
+    X(i,j,k)   j. hemsire i. gun k. vardiyada calisiyor mu (1:Evet 0:Hayir) [cite: 190]
+;
+
+POSITIVE VARIABLES
+* Sapma Değişkenleri (n: negative deviation, p: positive deviation)
+    n1(i,j), p1(i,j)   ! Hedef 1 sapmalari (Aksam sonrasi dinlenme) [cite: 198, 202]
+    n2(i,j), p2(i,j)   ! Hedef 2 sapmalari (Sabah sonrasi dinlenme) [cite: 203, 205]
+    n3(j), p3(j)       ! Hedef 3 sapmalari (Pazar tatili) [cite: 207, 209]
+    n4(j), p4(j)       ! Hedef 4 sapmalari (Aylik 21 vardiya) [cite: 211, 213]
+;
+
+* --- 4. DENKLEMLER (EQUATIONS) ---
+EQUATIONS
+    AmacFonksiyonu             ! [cite: 276]
+    Kisit_MinPersonel(i,k)     ! Kisit 1 [cite: 218]
+    Kisit_IzinDurumu(i,j,k)    ! Kisit 2 [cite: 224]
+    Kisit_TekVardiya(i,j)      ! Kisit 8 [cite: 252]
+    Kisit_GeceYasagi_Ozel(i)   ! Kisit 6 (3,5,7 nolu hemsireler) [cite: 244]
+    Kisit_GunduzSiniri_Ozel(i,k) ! Kisit 5 (3,5,7 ayni anda en cok 2) [cite: 238]
+    Kisit_EvliCift(i,k)        ! Kisit 7 (1 ve 14 eslesmeli) [cite: 248]
+    
+    Hedef_1(i,j)               ! Aksam vardiyasi takibi [cite: 255]
+    Hedef_2(i,j)               ! Sabah vardiyasi takibi [cite: 259]
+    Hedef_4(j)                 ! Aylik 21 vardiya hedefi [cite: 272]
+;
+
+* --- DENKLEM TANIMLARI ---
+
+* Amaç Fonksiyonu: İstenmeyen durumların (pozitif sapmaların) minimize edilmesi
+* Makaledeki P1, P2 ağırlıkları varsayılan 1 alınmıştır.
+AmacFonksiyonu..
+    Z =e= sum((i,j), p1(i,j) + p2(i,j)) + 
+          sum(j, n3(j) + p4(j) + n4(j));
+
+* Kısıt 1: Her vardiyada en az gerekli sayıda personel olmalı
+Kisit_MinPersonel(i,k)..
+    sum(j, X(i,j,k)) =g= GerekliPersonel(i,k);
+
+* Kısıt 2: İzinli olan günlerde çalışma olamaz
+Kisit_IzinDurumu(i,j,k)..
+    X(i,j,k) =l= 1 - Izinli(i,j);
+
+* Kısıt 8: Bir hemşire günde en fazla 1 vardiyada çalışabilir
+Kisit_TekVardiya(i,j)..
+    sum(k, X(i,j,k)) =l= 1;
+
+* Kısıt 6: Engelli (3,5) ve Hamile (7) hemşireler GECE (k=3) çalışamaz
+Kisit_GeceYasagi_Ozel(i)..
+    X(i,'3','3') + X(i,'5','3') + X(i,'7','3') =e= 0;
+
+* Kısıt 5: 3, 5 ve 7 nolu özel durumlu hemşirelerden en fazla 2'si aynı sabah/akşam vardiyasında olabilir
+Kisit_GunduzSiniri_Ozel(i,k)$(ord(k) < 3)..
+    X(i,'3',k) + X(i,'5',k) + X(i,'7',k) =l= 2;
+
+* Kısıt 7: Evli çiftler (1 ve 14) aynı vardiyada olmalı
+Kisit_EvliCift(i,k)..
+    X(i,'1',k) - X(i,'14',k) =e= 0;
+
+* Hedef 1: Akşam (2) çalışan, ertesi gün Sabah(1) veya Gece(3) çalışmasın (Dinlenme)
+* Denklem: X(i,j,2) + X(i+1,j,1) + X(i+1,j,3) + n - p = 1
+Hedef_1(i,j)$(ord(i) < card(i))..
+    X(i,j,'2') + X(i+1,j,'1') + X(i+1,j,'3') + n1(i,j) - p1(i,j) =e= 1;
+
+* Hedef 2: Sabah (1) çalışan, ertesi gün Akşam(2) veya Gece(3) çalışmasın
+* Denklem: X(i,j,1) + X(i+1,j,2) + X(i+1,j,3) + n2 - p2 = 1
+Hedef_2(i,j)$(ord(i) < card(i))..
+    X(i,j,'1') + X(i+1,j,'2') + X(i+1,j,'3') + n2(i,j) - p2(i,j) =e= 1;
+
+* Hedef 4: Her hemşire ayda toplam 21 vardiya tutsun (Dengeli Dağılım)
+Hedef_4(j)..
+    sum((i,k), X(i,j,k)) + n4(j) - p4(j) =e= 21;
+
+* --- 5. MODEL VE ÇÖZÜM ---
+MODEL HemsireCizelgeleme /ALL/;
+
+SOLVE HemsireCizelgeleme USING MIP MINIMIZING Z;
+
+* --- 6. SONUÇLARI GÖSTERME ---
+DISPLAY X.l, Z.l;
